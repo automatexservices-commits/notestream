@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+declare global {
+  interface Window {
+    YT?: any;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+
 let apiPromise: Promise<void> | null = null;
 const loadYouTubeAPI = (): Promise<void> => {
   if (apiPromise) return apiPromise;
