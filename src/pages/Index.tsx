@@ -7,6 +7,7 @@ import { IntervalControls } from "@/components/IntervalControls";
 import { VideoMeta } from "@/components/VideoMeta";
 import { fetchYouTubeMeta, youTubeWatchUrl } from "@/lib/youtube";
 import { getSession, upsertSession } from "@/lib/storage";
+import { supabase } from "@/integrations/supabase/client";
 import type { Note, VideoSession } from "@/lib/types";
 
 const buildIntervalNotes = (duration: number, intervalMin: number): Note[] => {
@@ -29,6 +30,7 @@ const buildIntervalNotes = (duration: number, intervalMin: number): Note[] => {
 const Index = () => {
   const [session, setSession] = useState<VideoSession | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
+  const [summarizingId, setSummarizingId] = useState<string | null>(null);
   const seekRef = useRef<((s: number) => void) | null>(null);
   const getCurrentRef = useRef<(() => number) | null>(null);
 
@@ -133,6 +135,47 @@ const Index = () => {
     setSession((prev) => (prev ? { ...prev, intervalMinutes: mins } : prev));
   }, []);
 
+  const handleSummarize = useCallback(
+    async (noteId: string) => {
+      if (!session) return;
+      const sorted = [...session.notes].sort((a, b) => a.timestamp - b.timestamp);
+      const idx = sorted.findIndex((n) => n.id === noteId);
+      if (idx < 0) return;
+      const startSec = Math.floor(sorted[idx].timestamp);
+      const endSec = Math.floor(
+        idx + 1 < sorted.length ? sorted[idx + 1].timestamp : session.duration || startSec + session.intervalMinutes * 60,
+      );
+
+      setSummarizingId(noteId);
+      try {
+        const { data, error } = await supabase.functions.invoke("summarize-interval", {
+          body: { videoId: session.id, startSec, endSec },
+        });
+        if (error) throw error;
+        if ((data as any)?.error) throw new Error((data as any).error);
+        const { title, summary } = data as { title: string; summary: string };
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                notes: prev.notes.map((n) =>
+                  n.id === noteId ? { ...n, title, summary, updatedAt: Date.now() } : n,
+                ),
+              }
+            : prev,
+        );
+        toast.success("Summary generated");
+      } catch (e: any) {
+        console.error(e);
+        const msg = typeof e?.message === "string" ? e.message : "Failed to summarize";
+        toast.error(msg.includes("captions") ? "No captions available for this video" : msg);
+      } finally {
+        setSummarizingId(null);
+      }
+    },
+    [session],
+  );
+
   const handleRegenerate = useCallback(() => {
     setSession((prev) => {
       if (!prev) return prev;
@@ -200,10 +243,12 @@ const Index = () => {
             <NotesPanel
               session={session}
               currentTime={currentTime}
+              summarizingId={summarizingId}
               onAddAtCurrent={handleAddAtCurrent}
               onUpdateNote={handleUpdateNote}
               onDeleteNote={handleDeleteNote}
               onSeek={handleSeek}
+              onSummarize={handleSummarize}
             />
           </aside>
         </div>
