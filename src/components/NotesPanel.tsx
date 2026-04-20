@@ -11,25 +11,30 @@ import {
 import { NoteCard } from "./NoteCard";
 import type { Note, VideoSession } from "@/lib/types";
 import { exportCSV, exportJSON, exportMarkdown, downloadFile, slugify } from "@/lib/export";
+import { exportSessionPdf } from "@/lib/pdf";
 
 type SortMode = "time" | "recent";
 
 interface NotesPanelProps {
   session: VideoSession;
   currentTime: number;
+  summarizingId: string | null;
   onAddAtCurrent: () => void;
   onUpdateNote: (id: string, content: string) => void;
   onDeleteNote: (id: string) => void;
   onSeek: (seconds: number) => void;
+  onSummarize: (id: string) => void;
 }
 
 export const NotesPanel = ({
   session,
   currentTime,
+  summarizingId,
   onAddAtCurrent,
   onUpdateNote,
   onDeleteNote,
   onSeek,
+  onSummarize,
 }: NotesPanelProps) => {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortMode>("time");
@@ -38,7 +43,12 @@ export const NotesPanel = ({
     let list: Note[] = [...session.notes];
     if (query.trim()) {
       const q = query.toLowerCase();
-      list = list.filter((n) => n.content.toLowerCase().includes(q));
+      list = list.filter(
+        (n) =>
+          n.content.toLowerCase().includes(q) ||
+          n.title?.toLowerCase().includes(q) ||
+          n.summary?.toLowerCase().includes(q),
+      );
     }
     list.sort((a, b) =>
       sort === "time" ? a.timestamp - b.timestamp : b.updatedAt - a.updatedAt,
@@ -57,10 +67,11 @@ export const NotesPanel = ({
   }, [session.notes, currentTime]);
 
   const slug = slugify(session.title || session.id);
-  const handleExport = (kind: "md" | "json" | "csv") => {
+  const handleExport = (kind: "md" | "json" | "csv" | "pdf") => {
     if (kind === "md") downloadFile(`${slug}.md`, exportMarkdown(session), "text/markdown");
     if (kind === "json") downloadFile(`${slug}.json`, exportJSON(session), "application/json");
     if (kind === "csv") downloadFile(`${slug}.csv`, exportCSV(session), "text/csv");
+    if (kind === "pdf") exportSessionPdf(session);
   };
 
   return (
@@ -76,6 +87,7 @@ export const NotesPanel = ({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => handleExport("pdf")}>PDF (.pdf)</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleExport("md")}>Markdown (.md)</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleExport("json")}>JSON (.json)</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleExport("csv")}>CSV (.csv)</DropdownMenuItem>
@@ -124,9 +136,11 @@ export const NotesPanel = ({
                 key={n.id}
                 note={n}
                 isActive={n.id === activeId}
+                isSummarizing={summarizingId === n.id}
                 onSeek={() => onSeek(n.timestamp)}
                 onChange={(content) => onUpdateNote(n.id, content)}
                 onDelete={() => onDeleteNote(n.id)}
+                onSummarize={() => onSummarize(n.id)}
               />
             ))}
           </div>
