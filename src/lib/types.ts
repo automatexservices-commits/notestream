@@ -5,6 +5,8 @@ export type Note = {
   createdAt: number;
   updatedAt: number;
   isAuto?: boolean;
+  title?: string;
+  summary?: string;
 };
 
 export type VideoSession = {
