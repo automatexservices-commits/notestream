@@ -7,8 +7,34 @@ import { IntervalControls } from "@/components/IntervalControls";
 import { VideoMeta } from "@/components/VideoMeta";
 import { fetchYouTubeMeta, youTubeWatchUrl } from "@/lib/youtube";
 import { getSession, upsertSession } from "@/lib/storage";
-import { supabase } from "@/integrations/supabase/client";
 import type { Note, VideoSession } from "@/lib/types";
+
+type SummarizeResponse = {
+  title?: string;
+  summary?: string;
+  error?: string;
+  source?: "transcript" | "notes" | "metadata";
+};
+
+const getSummarizeErrorMessage = async (error: unknown): Promise<string> => {
+  if (error instanceof Response) {
+    try {
+      const payload = (await error.clone().json()) as SummarizeResponse;
+      if (typeof payload.error === "string" && payload.error.trim()) {
+        return payload.error;
+      }
+    } catch {
+      try {
+        const text = await error.clone().text();
+        if (text.trim()) return text;
+      } catch {
+        // Fall back to the generic error below.
+      }
+    }
+  }
+
+  return error instanceof Error ? error.message : "Failed to summarize";
+};
 
 const buildIntervalNotes = (duration: number, intervalMin: number): Note[] => {
   if (duration <= 0 || intervalMin <= 0) return [];
@@ -145,15 +171,37 @@ const Index = () => {
       const endSec = Math.floor(
         idx + 1 < sorted.length ? sorted[idx + 1].timestamp : session.duration || startSec + session.intervalMinutes * 60,
       );
+      const currentNote = sorted[idx];
+      const previousNote = idx > 0 ? sorted[idx - 1] : null;
+      const nextNote = idx + 1 < sorted.length ? sorted[idx + 1] : null;
 
       setSummarizingId(noteId);
       try {
-        const { data, error } = await supabase.functions.invoke("summarize-interval", {
-          body: { videoId: session.id, startSec, endSec },
+        const response = await fetch("/api/summarize", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            videoId: session.id,
+            startSec,
+            endSec,
+            fallbackContext: {
+              videoTitle: session.title,
+              videoAuthor: session.author,
+              noteContent: currentNote.content,
+              previousNoteContent: previousNote?.content,
+              previousNoteSummary: previousNote?.summary,
+              nextNoteContent: nextNote?.content,
+              nextNoteSummary: nextNote?.summary,
+            },
+          }),
         });
-        if (error) throw error;
-        if ((data as any)?.error) throw new Error((data as any).error);
-        const { title, summary } = data as { title: string; summary: string };
+        if (!response.ok) throw response;
+        const payload = (await response.json()) as SummarizeResponse;
+        if (payload.error) throw new Error(payload.error);
+        if (!payload.title || !payload.summary) throw new Error("Invalid summary response");
+        const { title, summary } = payload;
         setSession((prev) =>
           prev
             ? {
@@ -164,10 +212,16 @@ const Index = () => {
               }
             : prev,
         );
-        toast.success("Summary generated");
-      } catch (e: any) {
+        toast.success(
+          payload.source === "notes"
+            ? "Summary generated from your notes"
+            : payload.source === "metadata"
+              ? "Added a placeholder summary"
+              : "Summary generated",
+        );
+      } catch (e: unknown) {
         console.error(e);
-        const msg = typeof e?.message === "string" ? e.message : "Failed to summarize";
+        const msg = await getSummarizeErrorMessage(e);
         toast.error(msg.includes("captions") ? "No captions available for this video" : msg);
       } finally {
         setSummarizingId(null);
@@ -194,10 +248,11 @@ const Index = () => {
       <header className="sticky top-0 z-20 border-b bg-surface/80 backdrop-blur">
         <div className="container flex h-14 items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="grid h-7 w-7 place-items-center rounded-md bg-gradient-brand text-primary-foreground shadow-glow">
-              <span className="font-display text-sm font-bold">N</span>
-            </div>
-            <span className="font-display text-base font-semibold tracking-tight">NoteStream</span>
+            <img
+              src="/notestream-logo.png"
+              alt="NoteStream"
+              className="h-8 w-auto object-contain"
+            />
           </div>
           <div className="text-xs text-muted-foreground">Workspace</div>
         </div>

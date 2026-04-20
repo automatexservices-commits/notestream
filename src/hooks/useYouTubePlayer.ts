@@ -1,8 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+type YouTubePlayerInstance = {
+  destroy: () => void;
+  seekTo: (seconds: number, allowSeekAhead: boolean) => void;
+  playVideo?: () => void;
+  getCurrentTime?: () => number;
+  getDuration?: () => number;
+};
+
+type YouTubePlayerEvent = {
+  data?: number;
+  target: {
+    getDuration?: () => number;
+  };
+};
+
+type YouTubePlayerConstructor = new (
+  elementId: string,
+  config: {
+    videoId: string;
+    playerVars: {
+      rel: number;
+      modestbranding: number;
+      playsinline: number;
+    };
+    events: {
+      onReady: (event: YouTubePlayerEvent) => void;
+      onStateChange: (event: YouTubePlayerEvent) => void;
+    };
+  },
+) => YouTubePlayerInstance;
+
 declare global {
   interface Window {
-    YT?: any;
+    YT?: {
+      Player?: YouTubePlayerConstructor;
+    };
     onYouTubeIframeAPIReady?: () => void;
   }
 }
@@ -39,7 +72,7 @@ export type PlayerState = {
 };
 
 export const useYouTubePlayer = (videoId: string | null, containerId: string) => {
-  const playerRef = useRef<any>(null);
+  const playerRef = useRef<YouTubePlayerInstance | null>(null);
   const [state, setState] = useState<PlayerState>({
     ready: false,
     duration: 0,
@@ -71,11 +104,11 @@ export const useYouTubePlayer = (videoId: string | null, containerId: string) =>
           playsinline: 1,
         },
         events: {
-          onReady: (e: any) => {
+          onReady: (e: YouTubePlayerEvent) => {
             const duration = e.target.getDuration?.() ?? 0;
             setState((s) => ({ ...s, ready: true, duration }));
           },
-          onStateChange: (e: any) => {
+          onStateChange: (e: YouTubePlayerEvent) => {
             // 1 = playing
             setState((s) => ({ ...s, playing: e.data === 1 }));
             if (e.data === 1 && !interval) {

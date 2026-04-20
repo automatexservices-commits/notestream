@@ -30,11 +30,12 @@ export const URLConverter = ({ onSubmit }: URLConverterProps) => {
         <div className="inline-flex items-center gap-2 rounded-full bg-primary-soft px-4 py-1.5 text-xs font-medium uppercase tracking-[0.18em] text-accent-foreground">
           <Sparkles className="h-3.5 w-3.5" /> New Stream
         </div>
-        <h1 className="mt-6 font-display text-5xl font-bold tracking-tight text-foreground md:text-6xl">
-          Capture Insights
+        <h1 className="mt-6 font-display text-5xl font-bold tracking-tight text-[#0f4a8a] md:text-6xl">
+          NOTE STREAM
         </h1>
         <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground">
-          Paste a YouTube link and turn long videos into clean, time-stamped notes — synced with playback.
+          Turn YouTube videos into timestamped notes, AI summaries, and organized
+          insights that stay synced with playback.
         </p>
       </div>
 
@@ -67,7 +68,10 @@ export const URLConverter = ({ onSubmit }: URLConverterProps) => {
           { t: "Click-to-seek", d: "Every note jumps the player to its timestamp." },
           { t: "Local & private", d: "Saved in your browser. Export anytime." },
         ].map((f) => (
-          <div key={f.t} className="rounded-xl border bg-surface p-4 shadow-card transition-smooth hover:-translate-y-0.5 hover:shadow-elevated">
+          <div
+            key={f.t}
+            className="rounded-xl border bg-surface p-4 shadow-card transition-smooth hover:-translate-y-0.5 hover:shadow-elevated"
+          >
             <div className="font-display text-base font-semibold">{f.t}</div>
             <div className="mt-1 text-sm text-muted-foreground">{f.d}</div>
           </div>
